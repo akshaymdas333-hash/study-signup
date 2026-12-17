@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Study sign-up</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <div id="demo-banner" class="banner" hidden>
+    Demo mode: sign-ups are saved only in this browser. This is a demonstration study, not an official university page.
+  </div>
+
+  <h1 id="title"></h1>
+  <p class="muted" id="intro"></p>
+  <p class="muted"><strong>Where:</strong> <span id="location"></span></p>
+
+  <form id="form" class="card" novalidate>
+    <h2 style="margin-top:0">1. Consent</h2>
+    <div class="consent">
+      Before you sign up, please read this:
+      <ul>
+        <li>Taking part is voluntary. You can withdraw at any time, without giving a reason.</li>
+        <li>The session will be noted down, but your name will not appear in any report.</li>
+        <li>Your details are used only to organise this study and are deleted afterwards.</li>
+      </ul>
+    </div>
+    <div class="check">
+      <label><input type="checkbox" id="consent" required> I have read the information above and agree to take part.</label>
+    </div>
+
+    <h2>2. About you</h2>
+    <label for="name">Full name</label>
+    <input type="text" id="name" autocomplete="name" required>
+
+    <label for="email">Email</label>
+    <input type="email" id="email" autocomplete="email" required>
+
+    <label for="course">Course</label>
+    <input type="text" id="course" placeholder="e.g. MSc Project Management" required>
+
+    <label>Level of study</label>
+    <div class="radio-row">
+      <label><input type="radio" name="level" value="Undergraduate" required> Undergraduate</label>
+      <label><input type="radio" name="level" value="Postgraduate"> Postgraduate</label>
+    </div>
+
+    <label for="nationality">Nationality</label>
+    <input type="text" id="nationality" required>
+
+    <label>Have you used the careers team's services before?</label>
+    <div class="radio-row">
+      <label><input type="radio" name="prior" value="Yes" required> Yes</label>
+      <label><input type="radio" name="prior" value="No"> No</label>
+    </div>
+
+    <h2>3. Pick a session</h2>
+    <div id="slots" class="slots"><p class="muted">Loading sessions…</p></div>
+
+    <p id="error" class="error" role="alert" hidden></p>
+    <button type="submit" id="submit">Sign me up</button>
+  </form>
+
+  <div id="done" class="card success" hidden>
+    <h2>You're signed up. Thank you!</h2>
+    <p>Your session: <strong id="done-session"></strong></p>
+    <p class="muted">We'll email you a reminder with the room details before the session.</p>
+  </div>
+
+  <footer>Built by Akshay Mohanadas with Claude Code · <a href="admin.html">Researcher view</a></footer>
+</main>
+
+<script src="config.js"></script>
+<script src="api.js"></script>
+<script>
+  const cfg = window.STUDY_CONFIG;
+  const $ = (id) => document.getElementById(id);
+  $("title").textContent = cfg.title;
+  $("intro").textContent = cfg.intro;
+  $("location").textContent = cfg.location;
+  document.title = cfg.title + " – sign up";
+  if (!StudyAPI.live) $("demo-banner").hidden = false;
+
+  async function renderSlots() {
+    const box = $("slots");
+    try {
+      const sessions = await StudyAPI.getSessions();
+      box.replaceChildren();
+      sessions.forEach((s) => {
+        const left = s.capacity - s.booked;
+        const full = left <= 0;
+        const lab = document.createElement("label");
+        lab.className = "slot" + (full ? " full" : "");
+        const wrap = document.createElement("span");
+        wrap.className = "left";
+        const input = document.createElement("input");
+        input.type = "radio";
+        input.name = "session";
+        input.value = s.id;
+        input.disabled = full;
+        const text = document.createElement("span");
+        text.textContent = s.label;
+        wrap.append(input, text);
+        const places = document.createElement("span");
+        places.className = "places";
+        places.textContent = full ? "Full" : left + " of " + s.capacity + " places left";
+        lab.append(wrap, places);
+        box.append(lab);
+      });
+    } catch (e) {
+      box.textContent = "Couldn't load sessions. Please refresh the page.";
+    }
+  }
+
+  function showError(msg) {
+    $("error").textContent = msg;
+    $("error").hidden = false;
+  }
+
+  $("form").addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    $("error").hidden = true;
+    const f = $("form");
+    const val = (id) => $(id).value.trim();
+    const radio = (n) => (f.querySelector(`input[name="${n}"]:checked`) || {}).value;
+
+    if (!$("consent").checked) return showError("Please tick the consent box to continue.");
+    if (!val("name") || !val("course") || !val("nationality")) return showError("Please fill in every field.");
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val("email"))) return showError("Please enter a valid email address.");
+    if (!radio("level") || !radio("prior")) return showError("Please answer every question.");
+    if (!radio("session")) return showError("Please pick a session.");
+
+    $("submit").disabled = true;
+    $("submit").textContent = "Signing you up…";
+    try {
+      const res = await StudyAPI.signup({
+        name: val("name"),
+        email: val("email"),
+        course: val("course"),
+        level: radio("level"),
+        nationality: val("nationality"),
+        priorUse: radio("prior"),
+        sessionId: radio("session"),
+        consent: true,
+      });
+      if (!res.ok) {
+        showError(res.error || "Something went wrong. Please try again.");
+        renderSlots();
+        return;
+      }
+      f.hidden = true;
+      $("done-session").textContent = res.sessionLabel;
+      $("done").hidden = false;
+      window.scrollTo(0, 0);
+    } catch (e) {
+      showError("We couldn't reach the server. Please try again in a minute.");
+    } finally {
+      $("submit").disabled = false;
+      $("submit").textContent = "Sign me up";
+    }
+  });
+
+  renderSlots();
+</script>
+</body>
+</html>

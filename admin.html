@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Researcher view</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main class="wide">
+  <div id="demo-banner" class="banner" hidden>
+    Demo mode: showing sign-ups saved in this browser only.
+  </div>
+  <h1>Researcher view</h1>
+  <p class="muted" id="subtitle"></p>
+
+  <form id="login" class="card" hidden>
+    <label for="key">Researcher key</label>
+    <input type="text" id="key" autocomplete="off">
+    <p id="login-error" class="error" hidden></p>
+    <button type="submit">Open</button>
+  </form>
+
+  <section id="dash" hidden>
+    <h2>Sessions</h2>
+    <div id="sessions" class="stats"></div>
+
+    <h2>Who signed up</h2>
+    <div id="totals" class="stats"></div>
+
+    <h2>Participants</h2>
+    <div class="toolbar">
+      <select id="filter" aria-label="Filter by session"><option value="">All sessions</option></select>
+      <button type="button" class="secondary" id="refresh">Refresh</button>
+      <button type="button" class="secondary" id="csv">Download CSV</button>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>Name</th><th>Email</th><th>Course</th><th>Level</th><th>Nationality</th><th>Used careers team before</th><th>Session</th><th>Attended</th><th>Incentive given</th></tr>
+        </thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+    <p class="muted" id="empty" hidden>No sign-ups yet.</p>
+  </section>
+
+  <footer><a href="index.html">Back to sign-up page</a></footer>
+</main>
+
+<script src="config.js"></script>
+<script src="api.js"></script>
+<script>
+  const $ = (id) => document.getElementById(id);
+  const cfg = window.STUDY_CONFIG;
+  $("subtitle").textContent = cfg.title;
+  if (!StudyAPI.live) $("demo-banner").hidden = false;
+
+  let adminKey = sessionStorage.getItem("study-admin-key") || "";
+  let data = { rows: [], sessions: [] };
+
+  const pct = (n, d) => (d ? Math.round((n / d) * 100) : 0) + "%";
+
+  function stat(num, lbl, fill) {
+    const d = document.createElement("div");
+    d.className = "stat";
+    const n = document.createElement("div"); n.className = "num"; n.textContent = num;
+    const l = document.createElement("div"); l.className = "lbl"; l.textContent = lbl;
+    d.append(n, l);
+    if (fill !== undefined) {
+      const bar = document.createElement("div"); bar.className = "bar";
+      const s = document.createElement("span"); s.style.width = Math.min(100, fill) + "%";
+      bar.append(s); d.append(bar);
+    }
+    return d;
+  }
+
+  function render() {
+    const { rows, sessions } = data;
+    const label = Object.fromEntries(sessions.map((s) => [s.id, s.label]));
+
+    $("sessions").replaceChildren(...sessions.map((s) =>
+      stat(s.booked + " / " + s.capacity, s.label, (s.booked / s.capacity) * 100)));
+
+    const n = rows.length;
+    const count = (fn) => rows.filter(fn).length;
+    $("totals").replaceChildren(
+      stat(n, "Total sign-ups"),
+      stat(pct(count((r) => r.level === "Postgraduate"), n), "Postgraduate"),
+      stat(pct(count((r) => r.priorUse === "No"), n), "New to the careers team"),
+      stat(count((r) => r.attended) + " / " + n, "Attended"),
+      stat(count((r) => r.incentive) + " / " + n, "Incentive given"),
+    );
+
+    const sel = $("filter");
+    const current = sel.value;
+    sel.replaceChildren(new Option("All sessions", ""), ...sessions.map((s) => new Option(s.label, s.id)));
+    sel.value = current;
+
+    const shown = rows.filter((r) => !sel.value || r.sessionId === sel.value);
+    $("empty").hidden = shown.length > 0;
+    $("rows").replaceChildren(...shown.map((r) => {
+      const tr = document.createElement("tr");
+      [r.name, r.email, r.course, r.level, r.nationality, r.priorUse, label[r.sessionId] || r.sessionId]
+        .forEach((v) => { const td = document.createElement("td"); td.textContent = v ?? ""; tr.append(td); });
+      ["attended", "incentive"].forEach((field) => {
+        const td = document.createElement("td");
+        const cb = document.createElement("input");
+        cb.type = "checkbox";
+        cb.checked = Boolean(r[field]);
+        cb.setAttribute("aria-label", field + " for " + r.name);
+        cb.addEventListener("change", async () => {
+          cb.disabled = true;
+          try {
+            const res = await StudyAPI.adminUpdate(adminKey, r.id, field, cb.checked);
+            if (!res.ok) throw new Error(res.error);
+            r[field] = cb.checked;
+            render();
+          } catch (e) {
+            cb.checked = !cb.checked;
+            alert("Couldn't save that change. Please try again.");
+          } finally { cb.disabled = false; }
+        });
+        td.append(cb);
+        tr.append(td);
+      });
+      return tr;
+    }));
+  }
+
+  async function load() {
+    const res = await StudyAPI.adminList(adminKey);
+    if (!res.ok) {
+      sessionStorage.removeItem("study-admin-key");
+      $("dash").hidden = true;
+      $("login").hidden = false;
+      $("login-error").textContent = res.error || "That key didn't work.";
+      $("login-error").hidden = !adminKey;
+      return;
+    }
+    data = res;
+    $("login").hidden = true;
+    $("dash").hidden = false;
+    render();
+  }
+
+  function csv() {
+    const label = Object.fromEntries(data.sessions.map((s) => [s.id, s.label]));
+    const head = ["Signed up", "Name", "Email", "Course", "Level", "Nationality", "Used careers team before", "Session", "Attended", "Incentive given"];
+    const esc = (v) => {
+      let s = String(v ?? "");
+      if (/^[=+\-@]/.test(s)) s = "'" + s; // stop spreadsheet formula injection
+      return '"' + s.replace(/"/g, '""') + '"';
+    };
+    const lines = [head, ...data.rows.map((r) => [r.timestamp, r.name, r.email, r.course, r.level, r.nationality, r.priorUse,
+      label[r.sessionId] || r.sessionId, r.attended ? "Yes" : "No", r.incentive ? "Yes" : "No"])];
+    const blob = new Blob([lines.map((l) => l.map(esc).join(",")).join("\n")], { type: "text/csv" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "participants.csv";
+    a.click();
+  }
+
+  $("login").addEventListener("submit", (ev) => {
+    ev.preventDefault();
+    adminKey = $("key").value.trim();
+    sessionStorage.setItem("study-admin-key", adminKey);
+    load();
+  });
+  $("filter").addEventListener("change", render);
+  $("refresh").addEventListener("click", load);
+  $("csv").addEventListener("click", csv);
+
+  if (StudyAPI.live && !adminKey) $("login").hidden = false;
+  else load();
+</script>
+</body>
+</html>
