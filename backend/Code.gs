@@ -82,7 +82,9 @@ function doPost(e) {
 
     // Lock so two people can't take the last place at the same moment.
     const lock = LockService.getScriptLock();
-    lock.waitLock(10000);
+    if (!lock.tryLock(10000)) {
+      return json_({ ok: false, error: "The sign-up page is busy. Please try again in a few seconds." });
+    }
     try {
       const rows = rows_();
       if (rows.some((r) => String(r.email).toLowerCase() === email)) {
@@ -96,6 +98,8 @@ function doPost(e) {
         clean_(p.level, 20), clean_(p.nationality, 60), clean_(p.priorUse, 5), session.id,
         true, false, false,
       ]);
+      // Write the row to the sheet before letting the next person check capacity.
+      SpreadsheetApp.flush();
     } finally {
       lock.releaseLock();
     }
