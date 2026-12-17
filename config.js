@@ -2,7 +2,7 @@
 window.STUDY_CONFIG = {
   // Paste your Google Apps Script web app URL here (see README).
   // Leave it empty to run in demo mode: sign-ups are saved only in this browser.
-  API_URL: "",
+  API_URL: "https://script.google.com/macros/s/AKfycbzMCRXhLbKRhQO-kVZEK85YP9miNciWEtm09W3MeTSN6hP7fO9vpSMiRkHCOJhs1-0/exec",
 
   title: "Student Careers Support Focus Group",
   intro:
