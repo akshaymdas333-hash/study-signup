@@ -102,6 +102,20 @@ function sendConfirmation_(name, email, session) {
   }
 }
 
+// Run this once from the Apps Script editor (pick "testEmail" next to the
+// Run button, then click Run). It asks Google for permission to send email,
+// and sends a test message to the account that owns the script.
+function testEmail() {
+  const me = Session.getEffectiveUser().getEmail();
+  MailApp.sendEmail({
+    to: me,
+    subject: "Test: " + STUDY_TITLE + " confirmation email",
+    body: "If you can read this, confirmation emails are working. Emails left today: " + MailApp.getRemainingDailyQuota(),
+    name: "Study team",
+  });
+  console.log("Test email sent to " + me);
+}
+
 function doGet() {
   return json_({ ok: true, sessions: sessionsWithCounts_(rows_()) });
 }
