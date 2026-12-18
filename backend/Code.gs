@@ -11,6 +11,13 @@ const SESSIONS = [
   { id: "s3", label: "Wednesday 27 January 2027, 12:00 to 13:00", capacity: 10 },
 ];
 
+// Used in the confirmation email. Keep these in step with config.js.
+const STUDY_TITLE = "Student Careers Support Focus Group";
+const STUDY_LOCATION = "On campus, London (room confirmed by email)";
+
+// Set to false to stop sending confirmation emails.
+const SEND_CONFIRMATION = true;
+
 const SHEET_NAME = "Participants";
 const HEADERS = ["id", "timestamp", "name", "email", "course", "level", "nationality",
   "priorUse", "sessionId", "consent", "attended", "incentive"];
@@ -60,6 +67,41 @@ function isAdmin_(key) {
   return Boolean(real) && key === real;
 }
 
+// Email the participant to confirm their place. Runs after the booking is
+// saved, and never stops a booking: if the email fails, the place is kept.
+function sendConfirmation_(name, email, session) {
+  if (!SEND_CONFIRMATION) return false;
+  try {
+    const first = String(name).split(" ")[0] || "there";
+    const body = [
+      "Hi " + first + ",",
+      "",
+      "Thank you for signing up. Your place is booked.",
+      "",
+      "Study: " + STUDY_TITLE,
+      "Session: " + session.label,
+      "Where: " + STUDY_LOCATION,
+      "",
+      "We'll send you the room details before the session.",
+      "",
+      "Taking part is voluntary. If you can't come or want to withdraw, just reply to this email.",
+      "",
+      "Thank you,",
+      "The study team",
+    ].join("\n");
+    MailApp.sendEmail({
+      to: email,
+      subject: "Your place is booked: " + STUDY_TITLE,
+      body: body,
+      name: "Study team",
+    });
+    return true;
+  } catch (err) {
+    console.error("Confirmation email failed: " + err);
+    return false;
+  }
+}
+
 function doGet() {
   return json_({ ok: true, sessions: sessionsWithCounts_(rows_()) });
 }
@@ -85,6 +127,7 @@ function doPost(e) {
     if (!lock.tryLock(10000)) {
       return json_({ ok: false, error: "The sign-up page is busy. Please try again in a few seconds." });
     }
+    let name;
     try {
       const rows = rows_();
       if (rows.some((r) => String(r.email).toLowerCase() === email)) {
@@ -93,8 +136,9 @@ function doPost(e) {
       if (rows.filter((r) => r.sessionId === session.id).length >= session.capacity) {
         return json_({ ok: false, error: "Sorry, that session has just filled up. Please pick another." });
       }
+      name = clean_(p.name);
       sheet_().appendRow([
-        Utilities.getUuid(), new Date().toISOString(), clean_(p.name), email, clean_(p.course),
+        Utilities.getUuid(), new Date().toISOString(), name, email, clean_(p.course),
         clean_(p.level, 20), clean_(p.nationality, 60), clean_(p.priorUse, 5), session.id,
         true, false, false,
       ]);
@@ -103,7 +147,9 @@ function doPost(e) {
     } finally {
       lock.releaseLock();
     }
-    return json_({ ok: true, sessionLabel: session.label });
+    // Send the email after the lock is released, so it doesn't slow other bookings.
+    const emailed = sendConfirmation_(name, email, session);
+    return json_({ ok: true, sessionLabel: session.label, emailed: emailed });
   }
 
   if (body.action === "list") {
