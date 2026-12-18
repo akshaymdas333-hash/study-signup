@@ -14,6 +14,7 @@ The demo study is modelled on a student careers focus group I organised during m
 - A static website (HTML, CSS, plain JavaScript) hosted free on GitHub Pages. No build step.
 - Sign-ups are stored in a Google Sheet through a small Google Apps Script web app (`backend/Code.gs`). Participants don't need an account.
 - The Apps Script checks capacity under a lock, so two people can't take the last place at once, and rejects duplicate emails.
+- After a successful booking, the participant gets a confirmation email with their session, sent from the Google account that owns the script. If the email fails, the booking is still kept. Turn it off with `SEND_CONFIRMATION` in `backend/Code.gs`.
 - The researcher view needs a researcher key, stored as a script property, so participant details aren't public.
 - With no backend configured, the site runs in **demo mode** and saves sign-ups in the visitor's own browser.
 
@@ -26,7 +27,7 @@ The demo study is modelled on a student careers focus group I organised during m
 5. Copy the web app URL (ends in `/exec`) and paste it into `API_URL` in `config.js`.
 6. Commit. GitHub Pages updates in about a minute.
 
-To change the study (title, sessions, places), edit `config.js` and the `SESSIONS` list at the top of `backend/Code.gs`, then redeploy the script (**Deploy > Manage deployments > Edit > New version**).
+To change the study (title, location, sessions, places), edit `config.js` and the settings at the top of `backend/Code.gs`, then redeploy the script (**Deploy > Manage deployments > Edit > New version**).
 
 ## How I built it
 

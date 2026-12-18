@@ -65,6 +65,7 @@
   <div id="done" class="card success" hidden>
     <h2>You're signed up. Thank you!</h2>
     <p>Your session: <strong id="done-session"></strong></p>
+    <p class="muted" id="done-email" hidden>We've sent a confirmation to your email. If you can't see it, check your junk folder.</p>
     <p class="muted">We'll email you a reminder with the room details before the session.</p>
   </div>
 
@@ -151,6 +152,7 @@
       }
       f.hidden = true;
       $("done-session").textContent = res.sessionLabel;
+      $("done-email").hidden = !res.emailed;
       $("done").hidden = false;
       window.scrollTo(0, 0);
     } catch (e) {
